@@ -5,7 +5,7 @@
 //  ПИНЫ
 // ==============================================================
 #define PIN_ONE_WIRE      32
-#define PIN_PUMP_RELAY    13//33
+#define PIN_PUMP_RELAY    33//13
 //#define PIN_VALVE_PWM     12
 #define PIN_VALVE_OPEN   12   // канал 1 — открытие (уже есть)
 #define PIN_VALVE_CLOSE   14               // канал 2 — закрытие

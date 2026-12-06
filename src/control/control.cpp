@@ -4,7 +4,8 @@
 #include "state.h"
 #include "sensors/sensor_manager.h"
 
-#include <PID_v1.h>
+//#include <PID_v1.h>
+#include <PID_v1_bc.h>
 
 // ==============================================================
 //  PID
@@ -45,7 +46,7 @@ void controlBegin() {
     digitalWrite(PIN_VALVE_CLOSE, LOW);
 
     _pid.SetMode(AUTOMATIC);
-    _pid.SetOutputLimits(0, 30);
+    _pid.SetOutputLimits(0, 15);
     _pid.SetSampleTime(5000);
 
     // 🔴 Инициализация мастер-ПИД
@@ -60,7 +61,7 @@ void controlBegin() {
 }
 
 static void _resetPIDIntegral() {
-    //_output = 0; // ← принудительно обнуляем выход
+    _output = 0; // ← принудительно обнуляем выход
     _pid.SetMode(MANUAL);
     _pid.SetMode(AUTOMATIC);
     _roomPid.SetMode(MANUAL);

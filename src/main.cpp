@@ -22,6 +22,7 @@
 #include "ui/ui_graph_settings.h"
 #include "ui/ui_wifi_choice.h"
 //#include <utils.h>
+#include <Preferences.h>
 
 
 // ==============================================================
@@ -33,7 +34,12 @@ class LGFX : public lgfx::LGFX_Device {
 public:
     LGFX() {
         auto cfg = _bus_instance.config();
-        cfg.spi_host = VSPI_HOST;
+                
+        #ifdef VSPI_HOST
+            cfg.spi_host = VSPI_HOST;
+        #else
+            cfg.spi_host = SPI2_HOST;
+        #endif
         cfg.spi_mode = 0;
         cfg.freq_write = TFT_SPI_FREQ;
         cfg.pin_sclk = PIN_TFT_SCLK;
@@ -122,6 +128,8 @@ void setup() {
     storageLoad();
     inputBegin();
 
+
+
     // ===== Генерация уникального ID устройства =====
     if (strlen(cfg.deviceId) == 0) {
         uint64_t chipid = ESP.getEfuseMac();
@@ -135,6 +143,9 @@ void setup() {
         Serial.printf("[DEVICE] ID: %s\n", cfg.deviceId);
     }
 
+   
+
+    
     // ===== Wi-Fi: запрос AP-режима =====
     if (cfg.requestConfigPortal) {
         spr.fillSprite(COL_BG);

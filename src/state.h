@@ -4,6 +4,9 @@
 #include "state.h"
 #include "sensors/FilteredSensor.h"   // подключаем наш класс
 
+
+//br3ttb/PID@^1.2.1
+
 // ==============================================================
 //  ТОЧКА КРИВОЙ
 // ==============================================================
@@ -15,79 +18,88 @@ struct CurvePoint {
 // ==============================================================
 //  КОНФИГУРАЦИЯ (сохраняется в Preferences)
 // ==============================================================
+
 struct Config {
-    // PID
+    // ===== PID =====
     float Kp = DEF_KP;
     float Ki = DEF_KI;
     float Kd = DEF_KD;
 
-    // График
+    // ===== График =====
     bool     graphParamEn[GRAPH_PARAMS]    = {true, true, true, true, false, false, false, false, false};
     uint16_t graphParamColor[GRAPH_PARAMS] = {2, 1, 3, 0, 5, 6, 12, 4, 10}; 
-    // Коррекция по комнате
-    float roomSetpoint    = 22.0f;    // уставка комнаты
-    float roomDeadband    = 0.5f;     // зона нечувствительности
-    float roomCorrection  = 5.0f;     // коэффициент
-    float roomMaxCorrect  = 10.0f;    // макс. коррекция
 
-    // 🔴 НОВЫЕ ПАРАМЕТРЫ ДЛЯ КАСКАДНОГО ПИД (МАСТЕР-КОНТУР)
-    float roomKp = 2.0f;      // Пропорциональный (по комнате)
-    float roomKi = 0.01f;     // Интегральный (медленный!)
-    float roomKd = 0.0f;      // Дифференциальный
-    float roomMaxCorr = 5.0f; // Максимальная коррекция уставки (±°C)
+    // ===== Коррекция по комнате (СТАРЫЕ ПОЛЯ) =====
+    float roomSetpoint    = 22.0f;
+    float roomDeadband    = 0.5f;
+    float roomCorrection  = 5.0f;
+    float roomMaxCorrect  = 10.0f;
 
-    // Защита по обратке
-    bool  returnProtectEn = true;     // ВКЛ/ВЫКЛ
-    float minReturnTemp   = 40.0f;    // мин. температура обратки
+    // ===== Защита по обратке =====
+    bool  returnProtectEn = true;
+    float minReturnTemp   = 40.0f;
 
-    // Клапан
-    int  valveType         = VALVE_THERMAL;   // 0=термо, 1=3-точечный
-    bool valveInverted     = false;           // false = НЗ, true = НО
-    int  valveTravelTime   = DEF_VALVE_TRAVEL;   // 120000 мс (30–300 сек)
-    int  minPulseTime      = DEF_MIN_PULSE;      // 3000 мс
-    int  maxPulseTime      = DEF_MAX_PULSE;      // 0 = авто
-    int  minSwitchInterval = DEF_MIN_SWITCH_INT; // 10 сек
-     // 🔴 НОВЫЕ ПАРАМЕТРЫ ДЛЯ ТЕРМОПРИВОДА
-    int  tVTStartDelay       = 40000;   // Время прогрева воска (мс)
-    int  tVTClose            = 60000;   // Время остывания воска (мс)
+    // ===== Клапан (СТАРЫЕ ПОЛЯ) =====
+    int  valveType         = VALVE_THERMAL;
+    bool valveInverted     = false;
+    int  valveTravelTime   = DEF_VALVE_TRAVEL;
+    int  minPulseTime      = DEF_MIN_PULSE;
+    int  maxPulseTime      = DEF_MAX_PULSE;
+    int  minSwitchInterval = DEF_MIN_SWITCH_INT;
 
     int outdoorSource = DEF_OUTDOOR_SOURCE;
-
     int roomSource = DEF_ROOM_SOURCE;
     bool roomCorrectEn = false;
 
-    // Кривая
-    int  curveType         = CURVE_STANDARD;   // 0..4      
-    // Кривая
+    // ===== Кривая =====
+    int  curveType = CURVE_STANDARD;
     CurvePoint curve[CURVE_POINTS] = {
         {-35, 75}, {-10, 58}, {0, 45}, {10, 35}
     };
     int selectedPreset = 0;
 
-    // Сезоны (храним как int для совместимости с меню)
-    int   seasonMode      = AUTO_SEASON;   // 0=Авто, 1=Лето, 2=Зима
+    // ===== Сезоны =====
+    int   seasonMode      = AUTO_SEASON;
     float summerTempHigh  = DEF_SUMMER_HIGH;
     float summerTempLow   = DEF_SUMMER_LOW;
 
-    // Режим
+    // ===== Режим =====
     bool manual_mode = false;
 
-    // Аварийная подача
+    // ===== Аварийная подача =====
     float fallbackTemp = DEF_FALLBACK;
 
-    // MQTT
-    bool mqttEnabled = true;              // ← ВКЛ/ВЫКЛ MQTT
-    char deviceId[24] = "";               // генерируется из MAC
+    // ===== MQTT =====
+    bool mqttEnabled = true;
+    char deviceId[24] = "";
     char mqttHost[64] = "broker-cn.emqx.io";
     int  mqttPort     = 1883;
     char mqttUser[32] = "";
     char mqttPass[64] = "";
 
-    // Погода
+    // ===== Погода (СТАРЫЕ ПОЛЯ) =====
     char city[32]    = "Biysk";
-    char apiKey[64]  = "ee21fd12-7a39-4289-9ef8-2f5d9773600f";              // можно ввести свой
-    // Wi-Fi
-    bool requestConfigPortal = false;   // запрос AP-режима
+    char apiKey[64]  = "ee21fd12-7a39-4289-9ef8-2f5d9773600f";
+
+    // ===== Wi-Fi =====
+    bool requestConfigPortal = false;
+
+    // ==============================================================
+    //  🔴 НОВЫЕ ПОЛЯ — ТОЛЬКО ЗДЕСЬ, В КОНЦЕ СТРУКТУРЫ!
+    // ==============================================================
+    
+    // Каскадный ПИД (мастер-контур по комнате)
+    float roomKp = 2.0f;
+    float roomKi = 0.01f;
+    float roomKd = 0.0f;
+    float roomMaxCorr = 5.0f;
+
+    // Параметры термопривода (прогрев/остывание воска)
+    int tVTStartDelay = 40000;
+    int tVTClose = 60000;
+
+    // Флаг включения погоды
+    bool weatherEnabled = true;
 };
 
 // ==============================================================

@@ -104,7 +104,7 @@ void SensorManager::begin() {
     // Первое чтение
     loadRoles();
 
-    // ===== Настройка фильтров по ролям =====
+ // ===== Настройка фильтров по ролям =====
     for (int i = 0; i < g_sensorCount; i++) {
         switch (g_sensors[i].role) {
             case ROLE_OUTDOOR_LOCAL:
@@ -113,17 +113,20 @@ void SensorManager::begin() {
                 break;
             case ROLE_ROOM:
                 // Комната: средне
-                g_sensors[i].filter = FilteredSensor(0.2f, 0.8f, 3, -127.0f);
+                g_sensors[i].filter = FilteredSensor(0.3f, 0.8f, 3, -127.0f);
                 break;
             case ROLE_SUPPLY:
                 // Подача: быстро (датчик рядом с клапаном)
-                g_sensors[i].filter = FilteredSensor(0.6f, 2.0f, 3, -127.0f);
+                g_sensors[i].filter = FilteredSensor(0.8f, 3.0f, 3, -127.0f); // ← ускорено
                 break;
             case ROLE_RETURN:
             case ROLE_BOILER_SUPPLY:
+                // Обратка/котёл: быстро (нужно видеть остывание/розжиг)
+                g_sensors[i].filter = FilteredSensor(0.8f, 3.0f, 3, -127.0f); // ← ускорено
+                break;
             case ROLE_DHW:
-                // Обратка/котёл/ГВС: средне
-                g_sensors[i].filter = FilteredSensor(0.3f, 1.0f, 3, -127.0f);
+                // ГВС: средне (инерционнее)
+                g_sensors[i].filter = FilteredSensor(0.5f, 2.0f, 3, -127.0f); // ← ускорено
                 break;
             default:
                 // Не назначен: по умолчанию

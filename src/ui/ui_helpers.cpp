@@ -70,9 +70,6 @@ void drawStatusBar(LGFX_Sprite& spr, bool wifiOk, bool mqttOk,
     }
 }
 
-// ==============================================================
-//  ПЛИТКА (общая)
-// ==============================================================
 void drawTile(LGFX_Sprite& spr,
               int x, int y, int w, int h,
               const char* title,
@@ -85,14 +82,16 @@ void drawTile(LGFX_Sprite& spr,
     spr.drawRect(x, y, w, h, COL_PANEL);
     spr.setTextDatum(TL_DATUM);
 
-    // Заголовок — крупнее
-    spr.setTextSize(0.75);                       // ← было 0.65
+    // Заголовок
+    spr.setFont(FONT_TITLE);
+    spr.setTextSize(SIZE_TITLE_75);
     spr.setTextColor(titleColor, COL_BG);
     spr.setCursor(x + 8, y + 6);
     spr.print(title);
 
-    // Значение — ещё крупнее
-    spr.setTextSize(1.4);                        // ← было 1.2
+    // Значение
+    spr.setFont(FONT_MAIN);
+    spr.setTextSize(SIZE_MAIN_140);
     spr.setTextColor(valueColor, COL_BG);
     spr.setCursor(x + 8, y + 32);
 
@@ -103,57 +102,57 @@ void drawTile(LGFX_Sprite& spr,
     }
     spr.print(text);
 
-    // Подпись — крупнее
+    // Подпись
     if (subtitle && strlen(subtitle) > 0) {
-        spr.setTextSize(0.75);                   // ← было 0.6
+        spr.setFont(FONT_HINT);
+        spr.setTextSize(SIZE_HINT_60);
         spr.setTextColor(subtitleColor, COL_BG);
         spr.setCursor(x + 8, y + h - 24);
         spr.print(subtitle);
     }
 }
-
-// ==============================================================
-//  ПЛИТКА КЛАПАН / НАСОС
-// ==============================================================
 void drawTileValvePump(LGFX_Sprite& spr,
                        int x, int y, int w, int h) {
     spr.drawRect(x, y, w, h, COL_PANEL);
 
-    int valvePercent;
+ float valvePercent;
     if (cfg.valveType == VALVE_THERMAL) {
-        valvePercent = rt.valve_power_percent;   // ← для термопривода берём проценты напрямую
+        valvePercent = rt.valve_power_percent;
     } else {
-        valvePercent = map(rt.current_pulse_ms, 0, cfg.valveTravelTime, 0, 100);  // ← для 3-точ
+        valvePercent = map(rt.current_pulse_ms, 0, cfg.valveTravelTime, 0, 100);
     }
 
     spr.setTextDatum(TL_DATUM);
 
     // Строка 1: Клапан + %
-    spr.setTextSize(0.75);                       // ← было 0.6
+    spr.setFont(FONT_TITLE);
+    spr.setTextSize(SIZE_TITLE_75);
     spr.setTextColor(COL_DIM, COL_BG);
     spr.setCursor(x + 6, y + 6);
     spr.print("КЛАПАН");
 
-    spr.setTextSize(1.4);                        // ← было 1.2
+    spr.setFont(FONT_MAIN);
+    spr.setTextSize(SIZE_MAIN_140);
     spr.setTextColor(COL_TEXT, COL_BG);
     spr.setCursor(x + 6, y + 32);
-    spr.print(String(valvePercent) + "%");
+     spr.print(String(valvePercent, 1) + "%");  // ← 1 знак после запятой
 
-    // Строка 2: Насос (справа от клапана)
-    spr.setTextSize(0.75);                       // ← было 0.6
+    // Строка 2: Насос
+    spr.setFont(FONT_TITLE);
+    spr.setTextSize(SIZE_TITLE_75);
     spr.setTextColor(COL_DIM, COL_BG);
     spr.setCursor(x + w / 2 + 4, y + 6);
     spr.print("НАСОС");
 
-    spr.setTextSize(1.4);                        // ← было 1.2
+    spr.setFont(FONT_MAIN);
+    spr.setTextSize(SIZE_MAIN_140);
     spr.setTextColor(rt.pumpOn ? COL_OK : COL_ERROR, COL_BG);
     spr.setCursor(x + w / 2 + 8, y + 32);
     spr.print(rt.pumpOn ? "●" : "○");
 
     // Шкала клапана внизу
-    drawBar(spr, x + 6, y + h - 18, w - 12, 10, valvePercent, COL_VALVE);
+    drawBar(spr, x + 6, y + h - 18, w - 12, 10, (int)valvePercent, COL_VALVE);
 }
-
 // ==============================================================
 //  СТРОКА label | value unit
 // ==============================================================

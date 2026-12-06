@@ -75,7 +75,7 @@ static const MenuItem menuHeating[] = {
 // ---- Группа: PID и клапан ----
 static const MenuItem menuPID[] = {
     {"Kp",             MENU_FLOAT, &cfg.Kp,               0, 100,   0.1f,  nullptr, 0, nullptr, nullptr, 0},
-    {"Ki",             MENU_FLOAT, &cfg.Ki,               0,  10,   0.01f, nullptr, 0, nullptr, nullptr, 0},
+    {"Ki",             MENU_FLOAT, &cfg.Ki,               0,  10,   0.001f, nullptr, 0, nullptr, nullptr, 0},
     {"Kd",             MENU_FLOAT, &cfg.Kd,               0, 100,   0.01f,  nullptr, 0, nullptr, nullptr, 0},    
     {"< Назад",        MENU_BACK,  nullptr, 0, 0, 0, nullptr, 0, nullptr, nullptr, 0},
 };

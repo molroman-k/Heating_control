@@ -37,6 +37,15 @@ void storageLoad() {
     cfg.minSwitchInterval = prefs.getInt("minSwitch",   cfg.minSwitchInterval);
     cfg.curveType         = prefs.getInt("curveType",   cfg.curveType);
 
+    cfg.weatherEnabled = prefs.getBool("weatherEn", true);
+    cfg.tVTStartDelay = prefs.getInt("tVTStart", 60000);
+    cfg.tVTClose = prefs.getInt("tVTClose", 30000);
+    cfg.roomKp = prefs.getFloat("roomKp", 2.0f);
+    cfg.roomKi = prefs.getFloat("roomKi", 0.01f);
+    cfg.roomKd = prefs.getFloat("roomKd", 0.0f);
+    cfg.roomMaxCorr = prefs.getFloat("roomMaxCorr", 5.0f);
+
+
     // Кривая
     for (int i = 0; i < CURVE_POINTS; i++) {
         char k[12];
@@ -134,6 +143,14 @@ void storageSave() {
         prefs.putFloat(k, cfg.curve[i].supply);
     }
     prefs.putInt("preset", cfg.selectedPreset);
+
+    prefs.putBool("weatherEn", cfg.weatherEnabled);
+    prefs.putInt("tVTStart", cfg.tVTStartDelay);
+    prefs.putInt("tVTClose", cfg.tVTClose);
+    prefs.putFloat("roomKp", cfg.roomKp);
+    prefs.putFloat("roomKi", cfg.roomKi);
+    prefs.putFloat("roomKd", cfg.roomKd);
+    prefs.putFloat("roomMaxCorr", cfg.roomMaxCorr);
 
     prefs.putUChar("season",  (uint8_t)cfg.seasonMode);
     prefs.putFloat("sumHigh", cfg.summerTempHigh);
