@@ -216,6 +216,7 @@ if (hasSaved) {
 
     WiFi.mode(WIFI_STA);
     WiFi.begin();
+    WiFi.setAutoReconnect(true);  // ← ESP32 сам будет пытаться подключиться в фоне
 
     unsigned long t0 = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
@@ -329,32 +330,25 @@ if (millis() - lastWifiCheck > 10000) {
     lastWifiCheck = millis();
     Serial.printf("[WiFi] status=%d, RSSI=%d\n", WiFi.status(), WiFi.RSSI());
 
-if (WiFi.status() != WL_CONNECTED) {
-    if (wifiWasConnected) {
-        Serial.println("[WiFi] Связь потеряна");
-        wifiWasConnected = false;
-    }
-
-    // Пытаемся переподключиться только если не в процессе
-    wl_status_t st = WiFi.status();
-    if (st == WL_NO_SSID_AVAIL || st == WL_CONNECT_FAILED ||
-        st == WL_DISCONNECTED || st == WL_IDLE_STATUS) {
-        WiFi.begin();
-    }
-} else {
+    if (WiFi.status() != WL_CONNECTED) {
+        if (wifiWasConnected) {
+            Serial.println("[WiFi] Связь потеряна");
+            wifiWasConnected = false;
+        }
+        // 🔴 БОЛЬШЕ НЕ ВЫЗЫВАЕМ WiFi.begin() — ESP32 переподключится сам
+    } else {
         if (!wifiWasConnected) {
             Serial.printf("[WiFi] Восстановлено: %s\n",
                           WiFi.localIP().toString().c_str());
             wifiWasConnected = true;
-            // 🔴 ДОБАВИТЬ: сброс флага времени и offline-режима
-            rt.timeIsSet = false;
-            rt.offlineMode = false;
+            rt.timeIsSet = false;   // пересинхронизация NTP
+            rt.offlineMode = false; // сброс offline-статуса
         }
     }
 }
 
     // ===== Периодическое обновление погоды =====
-    static unsigned long lastWeatherUpdate = 0;
+    /*static unsigned long lastWeatherUpdate = 0;
     if (WiFi.status() == WL_CONNECTED &&
         (millis() - lastWeatherUpdate > T_WEATHER_READ || lastWeatherUpdate == 0)) {
         lastWeatherUpdate = millis();
@@ -370,7 +364,7 @@ if (WiFi.status() != WL_CONNECTED) {
             // НЕ сбрасываем weatherValid сразу — вдруг следующий запрос сработает
         }
     }
-
+*/
     // ===== Watchdog: если данные устарели — сбросить флаг =====
     if (rt.weatherValid &&
         (millis() - rt.lastWeatherSuccess > 2 * T_WEATHER_READ)) {
@@ -384,6 +378,37 @@ if (WiFi.status() != WL_CONNECTED) {
     historyLoop(); 
     inputLoop();
     controlLoop();
+
+// ===== Отладка состояния (раз в 5 секунд) =====
+    static unsigned long lastDebugPrint = 0;
+    if (millis() - lastDebugPrint > 5000) {
+        lastDebugPrint = millis();
+        
+        // Режим
+        const char* mode = cfg.manual_mode ? "РУЧН" : 
+                           (rt.summerState ? "ЛЕТО" : "АВТО");
+        
+        // Положение клапана (для термопривода — проценты, для 3-точ — время)
+        float valvePos;
+        if (cfg.valveType == VALVE_THERMAL) {
+            valvePos = rt.valve_power_percent;
+        } else {
+            valvePos = (float)rt.current_pulse_ms / cfg.valveTravelTime * 100.0f;
+        }
+        
+        // Насос
+        const char* pump = rt.pumpOn ? "ВКЛ" : "ВЫКЛ";
+        
+        // Защита
+        const char* prot = rt.returnProtectActive ? "ЗАЩИТА" : "OK";
+        
+        Serial.printf("[STATE] Режим=%s, Клапан=%.1f%%, Насос=%s, Защита=%s, Tподачи=%.1f, Tуставки=%.1f\n",
+                      mode, valvePos, pump, prot, rt.temp_in, rt.target_supply);
+    }
+
+
+
+
     processDelayedSave();
 
 

@@ -68,7 +68,13 @@ static const MqttParam params[] = {
     {"roomCorrection", &cfg.roomCorrection, PT_FLOAT, 0, 20},
     {"roomMaxCorrect", &cfg.roomMaxCorrect, PT_FLOAT, 0, 30},
     {"roomSource",     &cfg.roomSource, PT_INT, 0, 1},
-    
+// Каскадный регулятор (мастер-ПИД)
+    {"roomKp",      &cfg.roomKp, PT_FLOAT, 0, 100},
+    {"roomKi",      &cfg.roomKi, PT_FLOAT, 0, 10},
+    {"roomKd",      &cfg.roomKd, PT_FLOAT, 0, 100},
+    {"roomMaxCorr", &cfg.roomMaxCorr, PT_FLOAT, 0, 20},    
+
+
     // Защита обратки
     {"returnProtectEn", &cfg.returnProtectEn, PT_BOOL, 0, 1},
     {"minReturnTemp",   &cfg.minReturnTemp, PT_FLOAT, 20, 70},
@@ -146,6 +152,33 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
         }
     }
 
+     // ===== 1.5. Обработка точек пользовательского графика =====
+    if (paramName == "curve") {
+        DynamicJsonDocument doc(512);
+        DeserializationError err = deserializeJson(doc, value);
+        if (!err) {
+            JsonArray pts = doc["points"];
+            if (pts.size() == CURVE_POINTS) {
+                for (int i = 0; i < CURVE_POINTS; i++) {
+                    cfg.curve[i].outdoor = pts[i]["outdoor"].as<float>();
+                    cfg.curve[i].supply  = pts[i]["supply"].as<float>();
+                }
+                // Автоматически переключаем на пользовательский график
+                cfg.curveType = CURVE_CUSTOM;
+                Serial.println("[MQTT] Точки графика обновлены, тип = CUSTOM");
+                markSettingsDirty();
+                mqttPublishConfig();
+                mqttPublishParams();
+            } else {
+                Serial.printf("[MQTT] curve: неверное количество точек (%d, нужно %d)\n", pts.size(), CURVE_POINTS);
+            }
+        } else {
+            Serial.printf("[MQTT] curve: ошибка JSON (%s)\n", err.c_str());
+        }
+        return;  // выходим, чтобы не искать в таблице
+    }
+
+
     if (found) {
         // Специальные действия после изменения
         if (paramName == "Kp" || paramName == "Ki" || paramName == "Kd") {
@@ -180,6 +213,21 @@ static void mqttPublishParams() {
 
         mqtt.publish(topic.c_str(), valueStr.c_str(), true); // retained = true
     }
+     // ===== Публикация точек пользовательского графика =====
+    // Формируем JSON вида: {"points":[{"outdoor":-35,"supply":75},...]}
+    String curveJson = "{\"points\":[";
+    for (int i = 0; i < CURVE_POINTS; i++) {
+        if (i > 0) curveJson += ",";
+        curveJson += "{\"outdoor\":" + String(cfg.curve[i].outdoor, 1) + ",";
+        curveJson += "\"supply\":" + String(cfg.curve[i].supply, 1) + "}";
+    }
+    curveJson += "]}";
+    
+    // Публикуем в отдельный топик config/curve (retained = true)
+    mqtt.publish((topicConfig() + "/curve").c_str(), curveJson.c_str(), true);
+
+
+
 }
 
 // ==============================================================
@@ -195,46 +243,39 @@ bool weatherCheck() {
         return false;
     }
 
-    Serial.printf("[WEATHER] Проверка API: %s...\n", cfg.city);
+    const float LAT = 52.573665;
+    const float LON = 85.312410;
 
     HTTPClient http;
-    String url = "http://api.openweathermap.org/data/2.5/weather?q="
-                 + String(cfg.city)
-                 + "&units=metric&appid=" + String(cfg.apiKey);
+    String url = "https://api.weather.yandex.ru/v2/informers?lat=" + String(LAT, 6) + "&lon=" + String(LON, 6);
 
     http.begin(url);
-    http.setTimeout(7000);
+    http.setTimeout(3000);
+    http.addHeader("X-Yandex-Weather-Key", cfg.apiKey);
+    http.addHeader("User-Agent", "ESP32-Heating-Controller");
     int httpCode = http.GET();
 
     if (httpCode == 200) {
         String payload = http.getString();
-        DynamicJsonDocument doc(1024);
+        DynamicJsonDocument doc(2048);
         DeserializationError err = deserializeJson(doc, payload);
-
-        if (err) {
-            Serial.printf("[WEATHER] JSON: %s\n", err.c_str());
-            http.end();
-            return false;
-        }
-
-        float t = doc["main"]["temp"].as<float>();
-        const char* city = doc["name"].as<const char*>();
         http.end();
 
-        if (t > -50 && t < 60) {
-            Serial.printf("[WEATHER] OK: %s = %.1f C\n", city, t);
-            rt.temp_out = t;
-            rt.weatherValid = true;
-            rt.lastWeatherSuccess = millis();
-            return true;
-        }
-        return false;
-    }
+        if (err) return false;
 
-    if (httpCode == 401)      Serial.println("[WEATHER] 401 — неверный ключ");
-    else if (httpCode == 404) Serial.printf("[WEATHER] 404 — %s не найден\n", cfg.city);
-    else if (httpCode < 0)    Serial.printf("[WEATHER] ошибка соединения: %d\n", httpCode);
-    else                      Serial.printf("[WEATHER] HTTP код: %d\n", httpCode);
+        if (doc.containsKey("fact") && doc["fact"].containsKey("temp")) {
+            float t = doc["fact"]["temp"].as<float>();
+            if (t > -50 && t < 60) {
+                Serial.printf("[WEATHER] OK (Yandex): %.1f C\n", t);
+                rt.temp_out = t;
+                rt.weatherValid = true;
+                rt.lastWeatherSuccess = millis();
+                return true;
+            }
+        }
+    } else {
+        Serial.printf("[WEATHER] Yandex HTTP code: %d\n", httpCode);
+    }
 
     http.end();
     rt.weatherValid = false;
@@ -244,41 +285,46 @@ bool weatherCheck() {
 // ==============================================================
 //  ЗАПРОС ПОГОДЫ (периодический)
 // ==============================================================
+// ==============================================================
+//  ЗАПРОС ПОГОДЫ ЯНДЕКС (REST API v2, захардкожено)
+// ==============================================================
 float getWeather() {
     if (WiFi.status() != WL_CONNECTED) return -999.0f;
     if (strlen(cfg.apiKey) == 0)       return -999.0f;
 
+    // Координаты дома (Бийск)
+    const float LAT = 52.573665;
+    const float LON = 85.312410;
+
     HTTPClient http;
-    String url = "http://api.openweathermap.org/data/2.5/weather?q="
-                 + String(cfg.city)
-                 + "&units=metric&appid=" + String(cfg.apiKey);
+    String url = "https://api.weather.yandex.ru/v2/informers?lat=" + String(LAT, 6) + "&lon=" + String(LON, 6);
 
     http.begin(url);
-    http.setTimeout(7000);
+    http.setTimeout(3000); // 3 секунды
+    
+    // Яндекс требует ключ в заголовке
+    http.addHeader("X-Yandex-Weather-Key", cfg.apiKey);
+
     int httpCode = http.GET();
 
     if (httpCode == 200) {
         String payload = http.getString();
-        DynamicJsonDocument doc(1024);
+        DynamicJsonDocument doc(2048);
         DeserializationError err = deserializeJson(doc, payload);
         http.end();
 
         if (err) {
-            Serial.printf("[WEATHER] JSON: %s\n", err.c_str());
-            return -999.0f;
-        }
-        if (!doc.containsKey("main") || !doc["main"].containsKey("temp")) {
+            Serial.printf("[WEATHER] JSON error: %s\n", err.c_str());
             return -999.0f;
         }
 
-        float t = doc["main"]["temp"].as<float>();
-        if (t > -50 && t < 60) return t;
-    } else if (httpCode == 401) {
-        Serial.println("[WEATHER] 401");
-    } else if (httpCode == 404) {
-        Serial.println("[WEATHER] 404");
-    } else if (httpCode < 0) {
-        Serial.printf("[WEATHER] conn err: %d\n", httpCode);
+        // У Яндекса температура в doc["fact"]["temp"]
+        if (doc.containsKey("fact") && doc["fact"].containsKey("temp")) {
+            float t = doc["fact"]["temp"].as<float>();
+            if (t > -50 && t < 60) return t;
+        }
+    } else {
+        Serial.printf("[WEATHER] HTTP error: %d\n", httpCode);
     }
 
     http.end();
@@ -339,10 +385,10 @@ void mqttPublishStatus() {
     // ===== Управление =====
     doc["target"]          = serialized(String(rt.target_supply, 1));
     doc["room_correction"] = serialized(String(rt.roomCorrectionApplied, 1));
-    int valvePercent = (cfg.valveType == VALVE_THERMAL)
+        float valvePercent = (cfg.valveType == VALVE_THERMAL)
         ? rt.valve_power_percent
         : map(rt.current_pulse_ms, 0, cfg.valveTravelTime, 0, 100);
-    doc["valve"] = valvePercent;
+    doc["valve"] = serialized(String(valvePercent, 1)); // 1 знак после запятой
     doc["pump"]            = rt.pumpOn ? "on" : "off";
     doc["mode"]            = cfg.manual_mode ? "manual" : "auto";
     doc["return_protect"]  = rt.returnProtectActive;

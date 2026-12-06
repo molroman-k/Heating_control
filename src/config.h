@@ -156,7 +156,7 @@ constexpr int DEF_ROOM_SOURCE = ROOM_PRIORITY_LOCAL;
 constexpr unsigned long T_SENSOR_READ      = 3000;
 constexpr unsigned long T_SENSOR_STALE = 30000;   // 30 сек — данные устарели
 constexpr uint8_t       SENSOR_ERR_MAX = 5;       // 5 ошибок подряд = нет связи
-constexpr unsigned long T_WEATHER_READ     = 900000;    // 15 мин
+constexpr unsigned long T_WEATHER_READ     = 3600000;   // 60 минут (1 час)
 constexpr unsigned long T_NTP_RETRY        = 60000;     // 1 мин
 constexpr unsigned long T_MQTT_PUBLISH     = 10000;     // 30 сек
 constexpr unsigned long T_MQTT_RECONNECT   = 5000;

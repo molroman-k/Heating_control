@@ -13,6 +13,11 @@ static double _setpoint = 40, _input = 20, _output = 0;
 static PID    _pid(&_input, &_output, &_setpoint,
                    cfg.Kp, cfg.Ki, cfg.Kd, DIRECT);
 
+// 🔴 МАСТЕР-ПИД (по комнате)
+static double _roomSetpoint = 22, _roomInput = 22, _roomOutput = 0;
+static PID    _roomPid(&_roomInput, &_roomOutput, &_roomSetpoint,
+                       cfg.roomKp, cfg.roomKi, cfg.roomKd, DIRECT);
+
 // ==============================================================
 //  СОСТОЯНИЕ
 // ==============================================================
@@ -40,16 +45,34 @@ void controlBegin() {
     digitalWrite(PIN_VALVE_CLOSE, LOW);
 
     _pid.SetMode(AUTOMATIC);
-    _pid.SetOutputLimits(0, 100);
+    _pid.SetOutputLimits(0, 30);
     _pid.SetSampleTime(5000);
+
+    // 🔴 Инициализация мастер-ПИД
+    _roomPid.SetMode(AUTOMATIC);
+    _roomPid.SetOutputLimits(-cfg.roomMaxCorr, cfg.roomMaxCorr);
+    _roomPid.SetSampleTime(30000); // 30 секунд — медленный контур!
+
 
     _pwmPhaseStart = millis();
     _lastSwitchTime = millis();
     _valvePosition = 0;
 }
 
+static void _resetPIDIntegral() {
+    //_output = 0; // ← принудительно обнуляем выход
+    _pid.SetMode(MANUAL);
+    _pid.SetMode(AUTOMATIC);
+    _roomPid.SetMode(MANUAL);
+    _roomPid.SetMode(AUTOMATIC);
+    Serial.println("[PID] Интеграл сброшен");
+}
+
+
 void controlUpdatePID() {
     _pid.SetTunings(cfg.Kp, cfg.Ki, cfg.Kd);
+    _roomPid.SetTunings(cfg.roomKp, cfg.roomKi, cfg.roomKd);
+    _roomPid.SetOutputLimits(-cfg.roomMaxCorr, cfg.roomMaxCorr);
 }
 
 void controlSetPump(bool on) {
@@ -84,104 +107,49 @@ static void _setCloseOutput(bool active) {
 }
 
 // ==============================================================
-//  ТЕРМОЭЛЕКТРИЧЕСКИЙ (ШИМ на канал «открыть»)
-// ==============================================================
-// ==============================================================
 //  ТЕРМОЭЛЕКТРИЧЕСКИЙ (ШИМ с защитой PTC)
 // ==============================================================
 static void _updateThermal() {
-    int power = rt.valve_power_percent;  // 0..100 (0=закрыть, 100=открыть)
-    unsigned long now = millis();        // ← вынесено в начало, чтобы использовать в прогреве
+    float power = rt.valve_power_percent;
 
-    // ===== 1. Перевод в «нагрев» (0..100) =====
-    int heatPercent;
+    // Перевод в «нагрев» (НЗ/НО)
+     float heatPercent;
     if (!cfg.valveInverted) {
-        // НЗ: 100% мощности = открыт = греть
-        heatPercent = power;
+        heatPercent = power;          // НЗ
     } else {
-        // НО: 0% мощности = закрыт = греть
-        heatPercent = 100 - power;
+        heatPercent = 100 - power;    // НО
     }
 
-    // ===== 2. Защита от 100% (не кипятим воск) =====
+    // Защита от 100% (не кипятим воск)
     if (heatPercent >= 100) {
         heatPercent = 95;
     }
 
-    // ===== 3. Если греть не надо — снимаем питание =====
+    // Снятие питания
     if (heatPercent <= 0) {
-        digitalWrite(PIN_VALVE_OPEN, LOW);   // явно LOW, без инверсии!
-        digitalWrite(PIN_VALVE_CLOSE, LOW);  // второй выход всегда LOW
-        if (_waxIsHot) _lastHeatOffTime = now; // ← запоминаем время выключения
+        digitalWrite(PIN_VALVE_OPEN, LOW);
+        digitalWrite(PIN_VALVE_CLOSE, LOW);
         return;
     }
 
-    // ===== 3.5. Логика прогрева воска =====
-    // Проверка: остыл ли воск?
-    if (_waxIsHot) {
-        if (now - _lastHeatOffTime > (unsigned long)cfg.tVTClose) {
-            _waxIsHot = false;
-            Serial.println("[VALVE] Воск застыл (переход в COLD)");
-        }
-    }
-
-    // ===== 4. Период ШИМ =====
+    // Расчёт ШИМ
     unsigned long period = cfg.valveTravelTime;
-    unsigned long onTime;
+    unsigned long now = millis();
+    unsigned long onTime = (unsigned long)((heatPercent * (float)period) / 100.0f); 
 
-    if (!_waxIsHot) {
-        // ===== РЕЖИМ ПРОГРЕВА (COLD) =====
-        
-        // Запоминаем температуру при старте прогрева
-        if (_warmupStartTemp < -50.0f) {
-            _warmupStartTemp = rt.temp_in;
-            Serial.printf("[VALVE] Старт прогрева. T=%.1f\n", _warmupStartTemp);
-        }
-        
-        // Проверяем, не начала ли расти температура (адаптивный выход)
-        bool tempRising = (rt.temp_in - _warmupStartTemp > 0.3f);
-        
-        if (tempRising) {
-            // Температура растёт — воск расплавился, прерываем прогрев
-            _waxIsHot = true;
-            _warmupStartTemp = -127.0f;
-            Serial.println("[VALVE] Прогрев прерван (T выросла). HOT");
-            onTime = (heatPercent * period) / 100;
-        } else {
-            // Греем полное время tStartDelay (но не больше периода)
-            onTime = cfg.tVTStartDelay;
-            if (onTime > period) onTime = period;
-        }
-    } else {
-        // ===== РАБОЧИЙ РЕЖИМ (HOT) =====
-        onTime = (heatPercent * period) / 100;
-    }
-
-    // ===== 5. Защита от коротких импульсов =====
     if (onTime < (unsigned long)cfg.minPulseTime) {
         onTime = cfg.minPulseTime;
         if (onTime > period) onTime = period;
     }
-
-    // ===== 6. Защита от длинных импульсов =====
     if (cfg.maxPulseTime > 0 && onTime > (unsigned long)cfg.maxPulseTime) {
         onTime = cfg.maxPulseTime;
     }
 
-    // ===== 7. Генерация ШИМ =====
     unsigned long elapsed = (now - _pwmPhaseStart) % period;
     bool active = (elapsed < onTime);
 
-    // ===== 8. Выход =====
-    // Для термопривода инверсия НЕ применяется к пину!
-    // Мы уже учли её в heatPercent.
     digitalWrite(PIN_VALVE_OPEN, active ? HIGH : LOW);
-    digitalWrite(PIN_VALVE_CLOSE, LOW);   // второй выход всегда выключен
-
-    // Запоминаем время, когда питание было снято (для отслеживания остывания)
-    if (!active && _waxIsHot) {
-        _lastHeatOffTime = now;
-    }
+    digitalWrite(PIN_VALVE_CLOSE, LOW);
 }
 
 // ==============================================================
@@ -385,23 +353,40 @@ void controlLoop() {
     _updateSeason();
 
     // ===== Ручной или лето =====
+    static bool wasManualOrSummer = false;
+
     if (cfg.manual_mode || _summerState) {
+        if (!wasManualOrSummer) {
+            _resetPIDIntegral();
+            wasManualOrSummer = true;
+        }
         _updateValve();
         return;
+    } else {
+        wasManualOrSummer = false;
     }
 
-    // ===== ЗАЩИТА ПО ОБРАТКЕ =====
+
+   // ===== ЗАЩИТА ПО ОБРАТКЕ =====
     bool protect = _returnProtect();
     rt.returnProtectActive = protect;
 
+    static bool wasProtect = false;
+
     if (protect) {
+        if (!wasProtect) {
+            _resetPIDIntegral();
+            wasProtect = true;
+        }
         // Клапан закрыт, насос выключен
         rt.current_pulse_ms = 0;
-        rt.valve_power_percent = 0;   // ← ДОБАВИТЬ
+        rt.valve_power_percent = 0;
         digitalWrite(PIN_PUMP_RELAY, LOW);
         rt.pumpOn = false;
         _updateValve();
         return;
+    } else {
+        wasProtect = false;
     }
 
     // ===== Цель по кривой =====
@@ -411,20 +396,39 @@ void controlLoop() {
         rt.target_supply = cfg.fallbackTemp;
     }
 
-    // Коррекция по комнате
-    rt.roomCorrectionApplied = 0.0f;   // сброс по умолчанию
+    // ===== КАСКАДНЫЙ РЕГУЛЯТОР (МАСТЕР-ПИД) =====
+    rt.roomCorrectionApplied = 0.0f;
 
-    if (cfg.roomCorrectEn && rt.temp_room > -50) {
-        float delta = cfg.roomSetpoint - rt.temp_room;
-        if (fabs(delta) > cfg.roomDeadband) {
-            float corr = delta * cfg.roomCorrection;
-            if (corr >  cfg.roomMaxCorrect) corr =  cfg.roomMaxCorrect;
-            if (corr < -cfg.roomMaxCorrect) corr = -cfg.roomMaxCorrect;
-            rt.target_supply += corr;
-            rt.roomCorrectionApplied = corr;   // ← запоминаем
+    static bool wasRoomValid = false;
+    bool roomValid = (cfg.roomCorrectEn && rt.temp_room > -50);
+
+    if (!roomValid) {
+        if (wasRoomValid) {
+            // Датчик пропал — сбрасываем мастер-ПИД
+            _roomPid.SetMode(MANUAL);
+            _roomPid.SetMode(AUTOMATIC);
+            Serial.println("[CASCADE] Датчик комнаты пропал, мастер-ПИД сброшен");
+            wasRoomValid = false;
+        }
+    } else {
+        wasRoomValid = true;
+        _roomSetpoint = cfg.roomSetpoint;
+        _roomInput = rt.temp_room;
+        
+        // Мёртвая зона: если ошибка маленькая, не корректируем
+        float error = _roomSetpoint - _roomInput;
+        if (fabs(error) > cfg.roomDeadband) {
+            _roomPid.Compute();
+            rt.target_supply += _roomOutput;
+            rt.roomCorrectionApplied = _roomOutput;
+        } else {
+            // В мёртвой зоне интеграл НЕ сбрасываем, но и не накапливаем.
+            // Просто не вызываем Compute(), и выход остаётся прежним.
+            // Если хочешь, чтобы коррекция «замерла» на текущем значении:
+            rt.roomCorrectionApplied = _roomOutput;
+            rt.target_supply += _roomOutput;
         }
     }
-
     // ===== PID =====
     _setpoint = rt.target_supply;
     _input    = rt.temp_in;
@@ -433,7 +437,7 @@ void controlLoop() {
 
     if (cfg.valveType == VALVE_THERMAL) {
         // Для термопривода: выход ПИД (0-100) — это мощность нагрева
-        rt.valve_power_percent = (int)_output;
+        rt.valve_power_percent = _output; // ← без (int), сохраняем десятые
     } else {
         // Для 3-точечного: выход ПИД (0-100) — это целевая позиция (время)
         rt.current_pulse_ms = (int)(_output * cfg.valveTravelTime / 100.0);
@@ -449,9 +453,8 @@ void setValvePulse(int ms) {
     if (ms < 0) ms = 0;
     if (ms > cfg.valveTravelTime) ms = cfg.valveTravelTime;
     
-    if (cfg.valveType == VALVE_THERMAL) {
-        // Для термопривода: переводим время в проценты
-        rt.valve_power_percent = (ms * 100) / cfg.valveTravelTime;
+if (cfg.valveType == VALVE_THERMAL) {
+        rt.valve_power_percent = (float)(ms * 100) / (float)cfg.valveTravelTime;
     } else {
         rt.current_pulse_ms = ms;
     }

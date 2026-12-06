@@ -30,6 +30,12 @@ struct Config {
     float roomCorrection  = 5.0f;     // коэффициент
     float roomMaxCorrect  = 10.0f;    // макс. коррекция
 
+    // 🔴 НОВЫЕ ПАРАМЕТРЫ ДЛЯ КАСКАДНОГО ПИД (МАСТЕР-КОНТУР)
+    float roomKp = 2.0f;      // Пропорциональный (по комнате)
+    float roomKi = 0.01f;     // Интегральный (медленный!)
+    float roomKd = 0.0f;      // Дифференциальный
+    float roomMaxCorr = 5.0f; // Максимальная коррекция уставки (±°C)
+
     // Защита по обратке
     bool  returnProtectEn = true;     // ВКЛ/ВЫКЛ
     float minReturnTemp   = 40.0f;    // мин. температура обратки
@@ -79,7 +85,7 @@ struct Config {
 
     // Погода
     char city[32]    = "Biysk";
-    char apiKey[64]  = "12345678912345678912345678912345";              // можно ввести свой
+    char apiKey[64]  = "ee21fd12-7a39-4289-9ef8-2f5d9773600f";              // можно ввести свой
     // Wi-Fi
     bool requestConfigPortal = false;   // запрос AP-режима
 };
@@ -113,7 +119,7 @@ struct Runtime {
 
     // Клапан / насос
     int   current_pulse_ms = 0;
-    int   valve_power_percent = 0;   // 0..100, мощность для термопривода
+    float valve_power_percent = 0.0f;   // 0..100, мощность для термопривода (с десятыми)
     bool  valve_output     = false;
     bool pumpOn = false;
     // Сезон
