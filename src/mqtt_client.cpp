@@ -181,7 +181,9 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
 
     if (found) {
         // Специальные действия после изменения
-        if (paramName == "Kp" || paramName == "Ki" || paramName == "Kd") {
+        if (paramName == "Kp" || paramName == "Ki" || paramName == "Kd" || 
+            paramName == "roomKp" || paramName == "roomKi" || paramName == "roomKd" || 
+            paramName == "roomMaxCorr") {
             controlUpdatePID();
         }
         
@@ -203,8 +205,32 @@ static void mqttPublishParams() {
         String topic = topicConfig() + "/" + params[i].name;
         String valueStr;
 
-        if (params[i].type == PT_FLOAT) {
-            valueStr = String(*(float*)params[i].ptr, 2);
+              if (params[i].type == PT_FLOAT) {
+            int decimals = 2; // по умолчанию (температуры)
+            
+            // 🔴 Коэффициенты ПИД (основные и мастер) — 5 знаков
+            if (params[i].ptr == (void*)&cfg.Kp ||
+                params[i].ptr == (void*)&cfg.Ki ||
+                params[i].ptr == (void*)&cfg.Kd ||
+                params[i].ptr == (void*)&cfg.roomKp ||
+                params[i].ptr == (void*)&cfg.roomKi ||
+                params[i].ptr == (void*)&cfg.roomKd) {
+                decimals = 5;
+            }
+            // 🔴 Максимальная коррекция — 1 знак (обычно 3.0)
+            else if (params[i].ptr == (void*)&cfg.roomMaxCorr) {
+                decimals = 1;
+            }
+            // 🔴 Мёртвая зона — 2 знака (обычно 0.1)
+            else if (params[i].ptr == (void*)&cfg.roomDeadband) {
+                decimals = 2;
+            }
+            // 🔴 Температуры (fallbackTemp, summerHigh и т.д.) — 1 знак
+            else {
+                decimals = 1;
+            }
+
+            valueStr = String(*(float*)params[i].ptr, decimals);
         } else if (params[i].type == PT_INT) {
             valueStr = String(*(int*)params[i].ptr);
         } else if (params[i].type == PT_BOOL) {

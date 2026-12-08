@@ -25,6 +25,7 @@ static PID    _roomPid(&_roomInput, &_roomOutput, &_roomSetpoint,
 static bool          _summerState    = false;
 static unsigned long _pwmPhaseStart  = 0;
 static unsigned long _lastSwitchTime = 0;
+static float frozenCorrection = 0.0f; // «Замороженная» коррекция мастер-ПИД
 
 // Текущее физическое положение клапана (для 3-точечного)
 static int _valvePosition = 0;   // 0..valveTravelTime (мс «открытия»)
@@ -359,6 +360,7 @@ void controlLoop() {
     if (cfg.manual_mode || _summerState) {
         if (!wasManualOrSummer) {
             _resetPIDIntegral();
+             frozenCorrection = 0.0f; // ← СБРОС ЗАМОРОЗКИ
             wasManualOrSummer = true;
         }
         _updateValve();
@@ -377,6 +379,7 @@ void controlLoop() {
     if (protect) {
         if (!wasProtect) {
             _resetPIDIntegral();
+             frozenCorrection = 0.0f; // ← СБРОС ЗАМОРОЗКИ
             wasProtect = true;
         }
         // Клапан закрыт, насос выключен
@@ -397,7 +400,7 @@ void controlLoop() {
         rt.target_supply = cfg.fallbackTemp;
     }
 
-    // ===== КАСКАДНЫЙ РЕГУЛЯТОР (МАСТЕР-ПИД) =====
+       // ===== КАСКАДНЫЙ РЕГУЛЯТОР (МАСТЕР-ПИД) =====
     rt.roomCorrectionApplied = 0.0f;
 
     static bool wasRoomValid = false;
@@ -405,9 +408,10 @@ void controlLoop() {
 
     if (!roomValid) {
         if (wasRoomValid) {
-            // Датчик пропал — сбрасываем мастер-ПИД
+            // Датчик пропал или коррекция выключена — сбрасываем мастер-ПИД
             _roomPid.SetMode(MANUAL);
             _roomPid.SetMode(AUTOMATIC);
+            frozenCorrection = 0.0f; // ← СБРАСЫВАЕМ ЗАМОРОЗКУ
             Serial.println("[CASCADE] Датчик комнаты пропал, мастер-ПИД сброшен");
             wasRoomValid = false;
         }
@@ -416,20 +420,26 @@ void controlLoop() {
         _roomSetpoint = cfg.roomSetpoint;
         _roomInput = rt.temp_room;
         
-        // Мёртвая зона: если ошибка маленькая, не корректируем
         float error = _roomSetpoint - _roomInput;
+        
         if (fabs(error) > cfg.roomDeadband) {
+            // Ошибка большая — корректируем и обновляем «заморозку»
             _roomPid.Compute();
-            rt.target_supply += _roomOutput;
+            frozenCorrection = _roomOutput; // ← ЗАПОМИНАЕМ
             rt.roomCorrectionApplied = _roomOutput;
         } else {
-            // В мёртвой зоне интеграл НЕ сбрасываем, но и не накапливаем.
-            // Просто не вызываем Compute(), и выход остаётся прежним.
-            // Если хочешь, чтобы коррекция «замерла» на текущем значении:
-            rt.roomCorrectionApplied = _roomOutput;
-            rt.target_supply += _roomOutput;
+            // Мёртвая зона: используем «замороженную» коррекцию
+            rt.roomCorrectionApplied = frozenCorrection;
         }
+        
+        // Прибавляем коррекцию (замороженную или новую) к уставке
+        rt.target_supply += rt.roomCorrectionApplied;
     }
+
+    // 🔴 ЗАЩИТА ОТ НЕРЕАЛЬНОЙ УСТАВКИ
+    rt.target_supply = constrain(rt.target_supply, 20.0f, 80.0f);
+
+
     // ===== PID =====
     _setpoint = rt.target_supply;
     _input    = rt.temp_in;
