@@ -54,6 +54,7 @@ void controlBegin() {
     _roomPid.SetMode(AUTOMATIC);
     _roomPid.SetOutputLimits(-cfg.roomMaxCorr, cfg.roomMaxCorr);
     _roomPid.SetSampleTime(30000); // 30 секунд — медленный контур!
+    controlUpdatePID(); 
 
 
     _pwmPhaseStart = millis();
@@ -67,6 +68,7 @@ static void _resetPIDIntegral() {
     _pid.SetMode(AUTOMATIC);
     _roomPid.SetMode(MANUAL);
     _roomPid.SetMode(AUTOMATIC);
+     frozenCorrection = 0.0f; // ← ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
     Serial.println("[PID] Интеграл сброшен");
 }
 
@@ -360,7 +362,6 @@ void controlLoop() {
     if (cfg.manual_mode || _summerState) {
         if (!wasManualOrSummer) {
             _resetPIDIntegral();
-             frozenCorrection = 0.0f; // ← СБРОС ЗАМОРОЗКИ
             wasManualOrSummer = true;
         }
         _updateValve();
@@ -379,7 +380,6 @@ void controlLoop() {
     if (protect) {
         if (!wasProtect) {
             _resetPIDIntegral();
-             frozenCorrection = 0.0f; // ← СБРОС ЗАМОРОЗКИ
             wasProtect = true;
         }
         // Клапан закрыт, насос выключен

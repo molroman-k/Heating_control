@@ -104,33 +104,32 @@ void SensorManager::begin() {
     // Первое чтение
     loadRoles();
 
- // ===== Настройка фильтров по ролям =====
+  // ===== Настройка фильтров по ролям =====
     for (int i = 0; i < g_sensorCount; i++) {
         switch (g_sensors[i].role) {
             case ROLE_OUTDOOR_LOCAL:
-                // Улица: очень плавно, большая медиана
-                g_sensors[i].filter = FilteredSensor(0.05f, 0.3f, 5, -127.0f);
+                // Улица: плавно, медиана 5, альфа 0.1
+                g_sensors[i].filter = FilteredSensor(0.1f, 5, -127.0f);
                 break;
             case ROLE_ROOM:
                 // Комната: средне
-                g_sensors[i].filter = FilteredSensor(0.3f, 0.8f, 3, -127.0f);
+                g_sensors[i].filter = FilteredSensor(0.3f, 3, -127.0f);
                 break;
             case ROLE_SUPPLY:
-                // Подача: быстро (датчик рядом с клапаном)
-                g_sensors[i].filter = FilteredSensor(0.8f, 3.0f, 3, -127.0f); // ← ускорено
+                // Подача: быстро
+                g_sensors[i].filter = FilteredSensor(0.8f, 3, -127.0f);
                 break;
             case ROLE_RETURN:
             case ROLE_BOILER_SUPPLY:
-                // Обратка/котёл: быстро (нужно видеть остывание/розжиг)
-                g_sensors[i].filter = FilteredSensor(0.8f, 3.0f, 3, -127.0f); // ← ускорено
+                // Обратка/котёл: быстро
+                g_sensors[i].filter = FilteredSensor(0.8f, 3, -127.0f);
                 break;
             case ROLE_DHW:
-                // ГВС: средне (инерционнее)
-                g_sensors[i].filter = FilteredSensor(0.5f, 2.0f, 3, -127.0f); // ← ускорено
+                // ГВС: средне
+                g_sensors[i].filter = FilteredSensor(0.5f, 3, -127.0f);
                 break;
             default:
-                // Не назначен: по умолчанию
-                g_sensors[i].filter = FilteredSensor(0.2f, 1.0f, 3, -127.0f);
+                g_sensors[i].filter = FilteredSensor(0.2f, 3, -127.0f);
                 break;
         }
     }
@@ -169,19 +168,17 @@ void SensorManager::readAll() {
 
         float raw = ds.getTempC(g_sensors[i].address);
 
-        // ===== Обработка через фильтр =====
-        float filtered = g_sensors[i].filter.process(raw);
-
-        if (filtered > TEMP_INVALID_MIN && filtered < TEMP_INVALID_MAX) {
-            g_sensors[i].value       = filtered;
+        if (raw > TEMP_INVALID_MIN && raw < TEMP_INVALID_MAX) {
+            // Значение валидное — фильтруем
+            g_sensors[i].rawValue = raw;
+            g_sensors[i].value = g_sensors[i].filter.process(raw);
             g_sensors[i].lastValidMs = now;
-            g_sensors[i].errorCount  = 0;
+            g_sensors[i].errorCount = 0;
         } else {
-            // Невалидное чтение (или фильтр вернул -127)
+            // Ошибка чтения — фильтр не трогаем (он сохранит старое значение)
             if (g_sensors[i].errorCount < 255) {
                 g_sensors[i].errorCount++;
             }
-            // Если ошибок слишком много — считаем, что связи нет
             if (g_sensors[i].errorCount >= SENSOR_ERR_MAX) {
                 g_sensors[i].value = -127.0f;
             }
@@ -250,15 +247,14 @@ void SensorManager::loop() {
 
                     float raw = ds.getTempC(g_sensors[i].address);
 
-                    // ===== Обработка через фильтр =====
-                    float filtered = g_sensors[i].filter.process(raw);
-
-                    if (filtered > TEMP_INVALID_MIN && filtered < TEMP_INVALID_MAX) {
-                        g_sensors[i].value       = filtered;
+                    if (raw > TEMP_INVALID_MIN && raw < TEMP_INVALID_MAX) {
+                        // Значение валидное — фильтруем
+                        g_sensors[i].rawValue = raw;
+                        g_sensors[i].value = g_sensors[i].filter.process(raw);
                         g_sensors[i].lastValidMs = now;
-                        g_sensors[i].errorCount  = 0;
+                        g_sensors[i].errorCount = 0;
                     } else {
-                        // Фильтр вернул -127 (датчик отключён или ошибка)
+                        // Ошибка чтения — фильтр не трогаем
                         if (g_sensors[i].errorCount < 255) {
                             g_sensors[i].errorCount++;
                         }
@@ -332,12 +328,12 @@ void SensorManager::setRole(int index, SensorRole role) {
     }
 
     g_sensors[index].role = role;
-     // Перенастроить фильтр под новую роль
+    // Перенастроить фильтр под новую роль
     switch (role) {
-        case ROLE_OUTDOOR_LOCAL: g_sensors[index].filter = FilteredSensor(0.05f, 0.3f, 5, -127.0f); break;
-        case ROLE_ROOM:          g_sensors[index].filter = FilteredSensor(0.2f, 0.8f, 3, -127.0f); break;
-        case ROLE_SUPPLY:        g_sensors[index].filter = FilteredSensor(0.6f, 2.0f, 3, -127.0f); break;
-        default:                 g_sensors[index].filter = FilteredSensor(0.3f, 1.0f, 3, -127.0f); break;
+        case ROLE_OUTDOOR_LOCAL: g_sensors[index].filter = FilteredSensor(0.1f, 5, -127.0f); break;
+        case ROLE_ROOM:          g_sensors[index].filter = FilteredSensor(0.3f, 3, -127.0f); break;
+        case ROLE_SUPPLY:        g_sensors[index].filter = FilteredSensor(0.8f, 3, -127.0f); break;
+        default:                 g_sensors[index].filter = FilteredSensor(0.3f, 3, -127.0f); break;
     }
     g_sensors[index].filter.reset();  // сбросить состояние
     saveRolesToPrefs();

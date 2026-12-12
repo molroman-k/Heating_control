@@ -177,6 +177,7 @@ constexpr int MAX_SENSORS = 8;    // максимум DS18B20 на шине
 struct Sensor {
     uint8_t address[8] = {0};       // ROM-адрес DS18B20
     float   value      = -127.0f;   // текущее значение
+    float   rawValue   = -127.0f;   // ← сырое значение (для отладки)
     SensorRole role    = ROLE_UNASSIGNED;
     bool    present    = false;
     FilteredSensor filter;   // ← ДОБАВИТЬ: фильтр для этого датчика

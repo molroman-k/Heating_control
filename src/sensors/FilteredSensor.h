@@ -6,11 +6,10 @@
 class FilteredSensor {
 public:
     // alpha      — коэффициент сглаживания (0..1). Меньше = плавнее.
-    // maxDelta   — макс. допустимый скачок за замер (защита от выбросов).
     // medianSize — размер окна медианы (3 или 5). 0 = отключить.
     // invalidVal — значение для отключенного датчика (обычно -127.0f).
-    FilteredSensor(float alpha = 0.2f, float maxDelta = 1.0f, int medianSize = 3, float invalidVal = -127.0f)
-        : _alpha(alpha), _maxDelta(maxDelta), _medianSize(constrain(medianSize, 0, 5)), _invalidVal(invalidVal) {
+    FilteredSensor(float alpha = 0.1f, int medianSize = 3, float invalidVal = -127.0f)
+        : _alpha(alpha), _medianSize(constrain(medianSize, 0, 5)), _invalidVal(invalidVal) {
         for (int i = 0; i < 5; i++) _medianBuf[i] = 0.0f;
         _medianIdx = 0;
         _medianCount = 0;
@@ -18,14 +17,15 @@ public:
 
     // Основной метод обработки
     float process(float rawValue) {
-        // 1. Проверка на полное отключение
+        // 1. Проверка на ошибку датчика (-127 или > 150)
         if (rawValue <= _invalidVal || rawValue > 150.0f) {
             _isValid = false;
-            _filtered = _invalidVal;
-            return _invalidVal;
+            // 🔴 НЕ сбрасываем _filtered! Оставляем последнее валидное значение,
+            // чтобы при следующем нормальном замере фильтр не "прыгал".
+            return _filtered;
         }
 
-        // 2. Первое валидное значение
+        // 2. Первое валидное значение после старта/ошибки
         if (!_isValid) {
             _isValid = true;
             _filtered = rawValue;
@@ -33,18 +33,14 @@ public:
             return _filtered;
         }
 
-        // 3. Медианный фильтр
+        // 3. Медианный фильтр (отсекает одиночные выбросы)
         float medianValue = rawValue;
         if (_medianSize > 0) {
             medianValue = _updateMedian(rawValue);
         }
 
-        // 4. Защита от резких скачков (если медиана не справилась)
-        if (fabs(medianValue - _filtered) > _maxDelta) {
-            return _filtered; // Игнорируем
-        }
-
-        // 5. Экспоненциальное сглаживание
+        // 4. Экспоненциальное сглаживание (убирает шум)
+        // Никакого maxDelta! Медиана уже отсекла выбросы, а альфа сгладит остальное.
         _filtered = _alpha * medianValue + (1.0f - _alpha) * _filtered;
         return _filtered;
     }
@@ -92,7 +88,6 @@ private:
     }
 
     float _alpha;
-    float _maxDelta;
     int   _medianSize;
     float _invalidVal;
 

@@ -443,6 +443,7 @@ void mqttPublishStatus() {
         o["value"] = serialized(String(s.value, 1));
         o["valid"] = s.isValid();
         o["err"]   = s.errorCount;
+        o["raw"] = serialized(String(s.rawValue, 1)); // ← СЫРОЕ ЗНАЧЕНИЕ
     }
 
     char buf[1024];
