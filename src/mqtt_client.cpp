@@ -129,6 +129,18 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
         return;
     }
 
+   // ===== Перезагрузка контроллера =====
+    if (paramName == "reboot") {
+        if (value == "true" || value == "1" || value == "on") {
+            Serial.println("[MQTT] Команда перезагрузки получена!");
+            mqtt.publish(topicStatus().c_str(), "{\"msg\":\"Rebooting...\"}", false); // отправить последнее сообщение
+            delay(500); // дать MQTT отправить сообщение
+            ESP.restart();
+        }
+        return;
+    }
+
+
     // ===== 2. Обработка параметров из таблицы =====
     bool found = false;
     for (int i = 0; i < PARAMS_COUNT; i++) {

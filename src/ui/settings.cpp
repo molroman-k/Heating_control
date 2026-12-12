@@ -120,6 +120,7 @@ static const MenuItem menuDevice[] = {
     {"IP-адрес", MENU_INFO, nullptr, 0, 0, 0, nullptr, 0, infoIP,      nullptr, 0},
     {"Версия",   MENU_INFO, nullptr, 0, 0, 0, nullptr, 0, infoVersion, nullptr, 0},
     {"Сбросить и настроить Wi-Fi",  MENU_CUSTOM, nullptr, 0, 0, 0, nullptr, 0, nullptr,     nullptr, 0},
+    {"Перезагрузить", MENU_CUSTOM, nullptr, 0, 0, 0, nullptr, 0, nullptr, nullptr, 0},
     {"< Назад",  MENU_BACK, nullptr, 0, 0, 0, nullptr, 0, nullptr,     nullptr, 0},
 };
 
@@ -131,7 +132,7 @@ static const MenuItem menuRoot[] = {
     {"Клапан", MENU_GROUP, nullptr, 0, 0, 0, nullptr, 0, nullptr, menuValve, 9},
     {"Датчики",      MENU_GROUP, nullptr, 0, 0, 0, nullptr, 0, nullptr, menuSensors, 6},
     {"MQTT",  MENU_GROUP, nullptr, 0, 0, 0, nullptr, 0, nullptr, menuNetwork, 7},
-    {"Устройство",   MENU_GROUP, nullptr, 0, 0, 0, nullptr, 0, nullptr, menuDevice,  4},
+    {"Устройство",   MENU_GROUP, nullptr, 0, 0, 0, nullptr, 0, nullptr, menuDevice,  5},
     {"< Выход",      MENU_BACK,  nullptr, 0, 0, 0, nullptr, 0, nullptr, nullptr,     0},
 };
 
@@ -408,7 +409,9 @@ void settingsOnShort() {
             return;
         }
         
-        
+        if (strcmp(item->label, "Перезагрузить") == 0) {
+        ESP.restart();
+        }
         
         if (strcmp(item->label, "Роли датчиков") == 0) {
             sensorRolesReset();
