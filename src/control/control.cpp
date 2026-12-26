@@ -394,13 +394,14 @@ void controlLoop() {
     }
 
     // ===== Цель по кривой =====
+    float newTarget;
     if (rt.outdoorValid) {
-        rt.target_supply = calcTarget(rt.temp_out);
+        newTarget = calcTarget(rt.temp_out);
     } else {
-        rt.target_supply = cfg.fallbackTemp;
+        newTarget = cfg.fallbackTemp;
     }
 
-       // ===== КАСКАДНЫЙ РЕГУЛЯТОР (МАСТЕР-ПИД) =====
+    // ===== КАСКАДНЫЙ РЕГУЛЯТОР (МАСТЕР-ПИД) =====
     rt.roomCorrectionApplied = 0.0f;
 
     static bool wasRoomValid = false;
@@ -408,10 +409,9 @@ void controlLoop() {
 
     if (!roomValid) {
         if (wasRoomValid) {
-            // Датчик пропал или коррекция выключена — сбрасываем мастер-ПИД
             _roomPid.SetMode(MANUAL);
             _roomPid.SetMode(AUTOMATIC);
-            frozenCorrection = 0.0f; // ← СБРАСЫВАЕМ ЗАМОРОЗКУ
+            frozenCorrection = 0.0f;
             Serial.println("[CASCADE] Датчик комнаты пропал, мастер-ПИД сброшен");
             wasRoomValid = false;
         }
@@ -423,21 +423,18 @@ void controlLoop() {
         float error = _roomSetpoint - _roomInput;
         
         if (fabs(error) > cfg.roomDeadband) {
-            // Ошибка большая — корректируем и обновляем «заморозку»
             _roomPid.Compute();
-            frozenCorrection = _roomOutput; // ← ЗАПОМИНАЕМ
+            frozenCorrection = _roomOutput;
             rt.roomCorrectionApplied = _roomOutput;
         } else {
-            // Мёртвая зона: используем «замороженную» коррекцию
             rt.roomCorrectionApplied = frozenCorrection;
         }
         
-        // Прибавляем коррекцию (замороженную или новую) к уставке
-        rt.target_supply += rt.roomCorrectionApplied;
+        newTarget += rt.roomCorrectionApplied;
     }
 
-    // 🔴 ЗАЩИТА ОТ НЕРЕАЛЬНОЙ УСТАВКИ
-    rt.target_supply = constrain(rt.target_supply, 20.0f, 80.0f);
+    // 🔴 ОДНА АТОМАРНАЯ ЗАПИСЬ В КОНЦЕ:
+    rt.target_supply = constrain(newTarget, 20.0f, 80.0f);
 
 
     // ===== PID =====
