@@ -447,7 +447,7 @@ static void reconnect() {
 void mqttPublishStatus() {
     if (!mqtt.connected()) return;
 
-    StaticJsonDocument<1024> doc;
+    StaticJsonDocument<1280> doc;
 
     // ===== Температуры =====
     doc["temp_out"]        = serialized(String(rt.temp_out, 1));
@@ -457,7 +457,10 @@ void mqttPublishStatus() {
     doc["temp_boiler"]     = serialized(String(rt.temp_boiler, 1));
     doc["temp_dhw"]        = serialized(String(rt.temp_dhw, 1));
     doc["temp_room"]       = serialized(String(rt.temp_room, 1));
-
+    doc["temp_room_local"]  = serialized(String(rt.temp_room_local, 1));
+    doc["temp_room_remote"] = serialized(String(rt.temp_room_remote, 1));
+    doc["room_hum"]  = serialized(String(rt.room_hum_remote, 1));
+    doc["room_batt"] = serialized(String(rt.room_battery_remote, 0));
     // ===== Управление =====
     doc["target"]          = serialized(String(rt.target_supply, 1));
     doc["room_correction"] = serialized(String(rt.roomCorrectionApplied, 1));

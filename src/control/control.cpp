@@ -278,8 +278,9 @@ static void _updateOutdoorTemp() {
 
 static void _updateRoomTemp() {
     bool localValid  = (rt.temp_room_local  > -50);
-    bool remoteValid = (rt.temp_room_remote > -50);
-
+    bool remoteValid = (rt.temp_room_remote > -50) &&
+                       (rt.lastRoomRemoteMs > 0) &&
+                       (millis() - rt.lastRoomRemoteMs < 600000);  // 10 минут
     bool valid = false;
 
     if (cfg.roomSource == ROOM_PRIORITY_LOCAL) {

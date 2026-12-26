@@ -115,6 +115,9 @@ struct Runtime {
     float temp_room      = -127.0f;    // комната (новое)
     float temp_room_local  = -127.0f;
     float temp_room_remote = -127.0f;
+    float room_hum_remote     = -1.0f;   // влажность (от WiFi-датчика)
+    float room_battery_remote = -1.0f;   // заряд батареи (%)
+    unsigned long lastRoomRemoteMs = 0;  // когда последний раз приходили данные
     int   roomSourceActive = 2;
     float roomCorrectionApplied = 0.0f;   // применённая коррекция, °C
 

@@ -23,6 +23,7 @@
 #include "ui/ui_wifi_choice.h"
 //#include <utils.h>
 #include <Preferences.h>
+#include "net/room_sensor_server.h"
 
 
 // ==============================================================
@@ -302,6 +303,7 @@ if (hasSaved) {
 
     // ===== MQTT =====
     mqttBegin();
+    roomSensorBegin();
 
      // ===== Запуск задачи MQTT (FreeRTOS) =====
     xTaskCreatePinnedToCore(
@@ -400,6 +402,7 @@ if (millis() - lastWifiCheck > 10000) {
 
     //mqttLoop();
     sensors.loop();
+    roomSensorLoop();
     historyLoop(); 
     inputLoop();
     controlLoop();
