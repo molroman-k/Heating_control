@@ -10,3 +10,4 @@ void mqttPublishConfig();
 
 bool  weatherCheck();
 float getWeather();
+void mqttTask(void * parameter);

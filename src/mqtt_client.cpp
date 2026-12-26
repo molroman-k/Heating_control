@@ -35,7 +35,8 @@ static String topicLwt() {
 // ==============================================================
 //  ПРОТОТИПЫ
 // ==============================================================
-static void mqttPublishParams();   // ← ДОБАВИТЬ ЭТУ СТРОКУ
+static void mqttPublishParams();   
+static void reconnect();
 
 // ==============================================================
 //  ТАБЛИЦА НАСТРАИВАЕМЫХ ПАРАМЕТРОВ
@@ -97,7 +98,44 @@ static const MqttParam params[] = {
     {"tVTClose",      &cfg.tVTClose,      PT_INT, 5000,  120000},
 };
 const int PARAMS_COUNT = sizeof(params) / sizeof(params[0]);
-
+// ==============================================================
+//  ЗАДАЧА MQTT (FreeRTOS)
+// ==============================================================
+void mqttTask(void * parameter) {
+    Serial.println("[MQTT] Задача запущена");
+    
+    for (;;) {
+        // Если MQTT выключен — спим
+        if (!cfg.mqttEnabled) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+        
+        // Если Wi-Fi нет — спим
+        if (WiFi.status() != WL_CONNECTED) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+        
+        // Если MQTT не подключён — пытаемся подключиться
+        if (!mqtt.connected()) {
+            reconnect();
+            vTaskDelay(pdMS_TO_TICKS(500)); // пауза после попытки
+            continue;
+        }
+        
+        // Если подключён — обрабатываем входящие и публикуем
+        mqtt.loop();
+        
+        if (millis() - lastPublish > T_MQTT_PUBLISH) {
+            lastPublish = millis();
+            mqttPublishStatus();
+        }
+        
+        // Небольшая пауза, чтобы не грузить CPU
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
 
 static void onMessage(char* topic, byte* payload, unsigned int len) {
     String t(topic);

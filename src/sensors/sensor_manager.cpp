@@ -109,7 +109,7 @@ void SensorManager::begin() {
         switch (g_sensors[i].role) {
             case ROLE_OUTDOOR_LOCAL:
                 // Улица: плавно, медиана 5, альфа 0.1
-                g_sensors[i].filter = FilteredSensor(0.1f, 5, -127.0f);
+                g_sensors[i].filter = FilteredSensor(0.05f, 5, -127.0f);
                 break;
             case ROLE_ROOM:
                 // Комната: средне

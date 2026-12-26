@@ -303,6 +303,20 @@ if (hasSaved) {
     // ===== MQTT =====
     mqttBegin();
 
+     // ===== Запуск задачи MQTT (FreeRTOS) =====
+    xTaskCreatePinnedToCore(
+        mqttTask,      // Функция задачи
+        "MQTT",        // Имя
+        12288,          // Размер стека (12 КБ)
+        NULL,          // Параметры
+        1,             // Приоритет (низкий)
+        NULL,          // Хэндл
+        1              // Ядро 1 (не мешает основному на Ядре 0)
+    );
+
+
+
+
     // ===== Проверка API (если есть ключ и Wi-Fi) =====
     if (strlen(cfg.apiKey) > 0 && WiFi.status() == WL_CONNECTED) {
         drawBootScreen("Проверка API...", nullptr, TFT_CYAN);
@@ -384,7 +398,7 @@ if (millis() - lastWifiCheck > 10000) {
     }
 
 
-    mqttLoop();
+    //mqttLoop();
     sensors.loop();
     historyLoop(); 
     inputLoop();
